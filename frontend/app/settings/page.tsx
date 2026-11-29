@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Download, MonitorCog, Plus, RefreshCw, ShieldAlert } from "lucide-react";
+import { Check, Copy, Download, MonitorCog, Plus, RefreshCw, ShieldAlert } from "lucide-react";
 import { api } from "../lib/api";
+import "./settings.css";
 
 type Settings = {
   theme: "light" | "dark" | "system";
@@ -38,6 +39,7 @@ export default function SettingsPage() {
   const [devices, setDevices] = useState<Device[]>([]);
   const [deviceName, setDeviceName] = useState("Windows PC");
   const [pairing, setPairing] = useState<Pairing | null>(null);
+  const [copied, setCopied] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
@@ -60,13 +62,26 @@ export default function SettingsPage() {
     setError("");
     setMessage("");
     try {
-      setPairing(await api("/devices/pair", {
+      const generatedPairing = await api("/devices/pair", {
         method: "POST",
         body: JSON.stringify({ name: deviceName, osVersion: "Windows 10/11", agentVersion: "0.3.0" }),
-      }));
+      });
+      setPairing(generatedPairing);
+      setCopied(false);
       await loadDevices();
     } catch (pairingError) {
       setError(pairingError instanceof Error ? pairingError.message : "Could not generate a pairing code.");
+    }
+  }
+
+  async function copyPairingCode() {
+    if (!pairing) return;
+    try {
+      await navigator.clipboard.writeText(pairing.pairingCode);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch (copyError) {
+      setError(copyError instanceof Error ? `Could not copy pairing code: ${copyError.message}` : "Could not copy pairing code.");
     }
   }
 
@@ -104,17 +119,17 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="content">
+    <div className="content settings-page">
       <div className="page-head settings-page-head">
         <div>
           <h1>Settings &amp; Agent Management</h1>
           <div className="subtle">Manage connected devices and platform preferences</div>
         </div>
         <div className="settings-tabs" role="tablist" aria-label="Settings sections">
-          <button type="button" role="tab" aria-selected={tab === "agents"} className={tab === "agents" ? "active" : ""} onClick={() => setTab("agents")}>
+          <button type="button" role="tab" aria-selected={tab === "agents"} className={`settings-tab${tab === "agents" ? " active" : ""}`} onClick={() => setTab("agents")}>
             Agent &amp; Devices
           </button>
-          <button type="button" role="tab" aria-selected={tab === "preferences"} className={tab === "preferences" ? "active" : ""} onClick={() => setTab("preferences")}>
+          <button type="button" role="tab" aria-selected={tab === "preferences"} className={`settings-tab${tab === "preferences" ? " active" : ""}`} onClick={() => setTab("preferences")}>
             Preferences &amp; System
           </button>
         </div>
@@ -125,7 +140,7 @@ export default function SettingsPage() {
 
       {tab === "agents" ? (
         <>
-          <section className="agent-hero">
+          <section className="card agent-hero">
             <div className="agent-hero-top">
               <div className="agent-hero-icon"><MonitorCog size={25} /></div>
               <div className="agent-release-badges">
@@ -145,7 +160,7 @@ export default function SettingsPage() {
                 <Download size={17} /> Download for Windows
               </a>
               <div className="agent-pair-controls">
-                <label className="visually-hidden" htmlFor="pair-device-name">Device name</label>
+                <label htmlFor="pair-device-name">Device name</label>
                 <input id="pair-device-name" className="input" value={deviceName} onChange={(event) => setDeviceName(event.target.value)} />
                 <button className="btn" type="button" onClick={generatePairingCode}>
                   <Plus size={17} /> Generate Pairing Code
@@ -154,11 +169,14 @@ export default function SettingsPage() {
             </div>
             {pairing && (
               <div className="pairing-result">
-                <div>
+                <div className="pairing-code-copy">
                   <span className="subtle">Your one-time pairing code</span>
                   <code className="pairing-code">{pairing.pairingCode}</code>
                 </div>
-                <span className="subtle">Paste this code into the UpdatePilot Agent window.</span>
+                <button className="btn pairing-copy-button" type="button" onClick={copyPairingCode} aria-live="polite">
+                  {copied ? <Check size={16} /> : <Copy size={16} />}
+                  {copied ? "Copied!" : "Copy"}
+                </button>
               </div>
             )}
             <div className="smartscreen-notice">
@@ -172,11 +190,11 @@ export default function SettingsPage() {
               <div className="settings-section-title">
                 <div><h2>Step-by-Step Setup Guide</h2><p className="subtle">Pair a Windows device in a few steps.</p></div>
               </div>
-              <ol>
-                <li><span>1</span><div><strong>Download and run UpdatePilot-Agent.exe</strong><p>Save the standalone EXE on the Windows device you want to manage, then double-click it.</p></div></li>
-                <li><span>2</span><div><strong>Click + Generate Pairing Code</strong><p>Create a one-time code for this device from the dashboard.</p></div></li>
-                <li><span>3</span><div><strong>Paste the code into the UpdatePilot Agent window</strong><p>The agent will pair and connect automatically.</p></div></li>
-                <li><span>4</span><div><strong>Run your first scan</strong><p>Once connected, use Run scan to inventory installed applications.</p></div></li>
+              <ol className="setup-guide-list">
+                <li><span className="setup-step-number">1</span><div><strong>Download and run UpdatePilot-Agent.exe</strong><p>Save the standalone EXE on the Windows device you want to manage, then double-click it.</p></div></li>
+                <li><span className="setup-step-number">2</span><div><strong>Click + Generate Pairing Code</strong><p>Create a one-time code for this device from the dashboard.</p></div></li>
+                <li><span className="setup-step-number">3</span><div><strong>Paste the code into the UpdatePilot Agent window</strong><p>The agent will pair and connect automatically.</p></div></li>
+                <li><span className="setup-step-number">4</span><div><strong>Run your first scan</strong><p>Once connected, use Run scan to inventory installed applications.</p></div></li>
               </ol>
             </section>
 

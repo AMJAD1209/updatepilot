@@ -1,0 +1,352 @@
+.settings-page .settings-page-head {
+  align-items: center;
+  margin-bottom: 18px;
+}
+
+.settings-page .settings-tabs {
+  display: inline-flex;
+  flex: none;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+.settings-page .settings-tab {
+  min-height: 34px;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.settings-page .settings-tab:hover {
+  background: var(--bg);
+  color: var(--text);
+}
+
+.settings-page .settings-tab.active {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.settings-page .agent-hero {
+  display: grid;
+  gap: 16px;
+  padding: 24px;
+}
+
+.settings-page .agent-hero-top,
+.settings-page .agent-release-badges,
+.settings-page .agent-actions,
+.settings-page .agent-pair-controls,
+.settings-page .pairing-result {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.settings-page .agent-hero-top,
+.settings-page .agent-actions,
+.settings-page .pairing-result {
+  justify-content: space-between;
+}
+
+.settings-page .agent-hero-icon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.settings-page .agent-hero h2,
+.settings-page .preferences-card h2,
+.settings-page .settings-section-title h2 {
+  margin: 0;
+  font-size: 19px;
+  letter-spacing: -0.02em;
+}
+
+.settings-page .agent-hero > .subtle {
+  margin: -10px 0 0;
+}
+
+.settings-page .agent-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.settings-page .agent-chips span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 29px;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.settings-page .agent-actions {
+  flex-wrap: wrap;
+}
+
+.settings-page .agent-pair-controls {
+  flex-wrap: wrap;
+}
+
+.settings-page .agent-pair-controls label {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.settings-page .agent-pair-controls .input {
+  width: 220px;
+  min-width: 180px;
+}
+
+.settings-page .pairing-result {
+  min-width: 0;
+  padding: 13px 15px;
+  border: 1px solid rgba(113, 140, 255, 0.3);
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.settings-page .pairing-code-copy {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+}
+
+.settings-page .pairing-code {
+  color: var(--primary);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.settings-page .pairing-copy-button {
+  flex: none;
+}
+
+.settings-page .smartscreen-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 13px 14px;
+  border: 1px solid rgba(247, 144, 9, 0.2);
+  border-radius: 9px;
+  background: rgba(247, 144, 9, 0.1);
+  color: var(--warning);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.settings-page .smartscreen-notice svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.settings-page .settings-agent-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.settings-page .setup-guide,
+.settings-page .devices-section,
+.settings-page .preferences-card {
+  min-width: 0;
+}
+
+.settings-page .settings-section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.settings-page .settings-section-title .subtle {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+
+.settings-page .setup-guide-list {
+  display: grid;
+  gap: 0;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-page .setup-guide-list li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: start;
+  gap: 11px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.settings-page .setup-guide-list li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.settings-page .setup-step-number {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.settings-page .setup-guide-list strong {
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.settings-page .setup-guide-list p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.settings-page .device-actions {
+  display: flex;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+.settings-page .preferences-card {
+  width: min(620px, 100%);
+}
+
+.settings-page .preferences-card h2 {
+  margin-bottom: 5px;
+}
+
+.settings-page .preferences-card > .subtle {
+  margin: 0 0 20px;
+}
+
+.settings-page .preferences-card .input,
+.settings-page .preferences-card .select {
+  width: 100%;
+  min-width: 0;
+}
+
+.settings-page .settings-message {
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border: 1px solid rgba(22, 130, 93, 0.25);
+  border-radius: 10px;
+  background: rgba(22, 130, 93, 0.08);
+  color: var(--success);
+  font-weight: 600;
+}
+
+[data-theme="dark"] .settings-page .error {
+  border-color: rgba(249, 112, 102, 0.3);
+  background: rgba(249, 112, 102, 0.1);
+  color: var(--danger);
+}
+
+@media (max-width: 1000px) {
+  .settings-page .settings-agent-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .settings-page .settings-page-head {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .settings-page .settings-tabs {
+    width: 100%;
+  }
+
+  .settings-page .settings-tab {
+    flex: 1;
+    white-space: normal;
+  }
+
+  .settings-page .agent-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .settings-page .agent-actions > .btn {
+    align-self: flex-start;
+  }
+
+  .settings-page .agent-pair-controls {
+    width: 100%;
+  }
+
+  .settings-page .agent-pair-controls .input {
+    flex: 1 1 180px;
+  }
+}
+
+@media (max-width: 620px) {
+  .settings-page .agent-hero {
+    padding: 18px;
+  }
+
+  .settings-page .agent-hero-top {
+    align-items: flex-start;
+  }
+
+  .settings-page .agent-release-badges {
+    align-items: flex-end;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .settings-page .agent-pair-controls label {
+    flex-basis: 100%;
+  }
+
+  .settings-page .agent-pair-controls .input {
+    width: 100%;
+    flex-basis: 100%;
+  }
+
+  .settings-page .agent-pair-controls .btn {
+    width: 100%;
+  }
+
+  .settings-page .pairing-result {
+    align-items: flex-start;
+  }
+
+  .settings-page .device-actions {
+    flex-wrap: wrap;
+  }
+}
