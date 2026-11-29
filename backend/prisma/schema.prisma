@@ -1,0 +1,165 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+  devices      Device[]
+  auditEvents  AuditEvent[]
+  updateJobs   UpdateJob[]
+  sessions     Session[]
+}
+
+model Device {
+  id            String           @id @default(uuid())
+  ownerId       String
+  owner         User             @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name          String
+  osVersion     String?
+  agentVersion  String?
+  status        String           @default("pending")
+  lastSeenAt    DateTime?
+  pairingCode   String?
+  credentials   AgentCredential[]
+  applications  Application[]
+  scanJobs      ScanJob[]
+  updateJobs    UpdateJob[]
+  auditEvents   AuditEvent[]
+  createdAt     DateTime         @default(now())
+
+  @@index([ownerId])
+}
+
+model AgentCredential {
+  id         String   @id @default(uuid())
+  deviceId   String
+  device     Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  credentialHash String
+  revokedAt  DateTime?
+  rotatedAt  DateTime?
+  createdAt  DateTime @default(now())
+
+  @@index([deviceId])
+}
+
+model Application {
+  id             String         @id @default(uuid())
+  deviceId       String
+  device         Device         @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  displayName    String
+  publisher      String?
+  installedVersion String?
+  packageId      String?
+  source         String?
+  availableVersion String?
+  matchStatus    String         @default("unknown")
+  isArchived     Boolean        @default(false)
+  metadata       Json?
+  updatedAt      DateTime       @updatedAt
+  release        ReleaseMetadata?
+  updateJobs     UpdateJob[]
+
+  @@index([deviceId, packageId])
+  @@index([matchStatus])
+}
+
+model ReleaseMetadata {
+  id          String   @id @default(uuid())
+  applicationId String @unique
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  packageId   String?
+  version     String
+  channel     String?
+  releaseDate  String?
+  changelogUrl String?
+  publisherUrl String?
+  source      String
+  fetchedAt   DateTime?
+
+  @@index([packageId])
+}
+
+model ScanJob {
+  id        String   @id @default(uuid())
+  deviceId  String
+  device    Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  state     String   @default("queued")
+  startedAt DateTime?
+  endedAt   DateTime?
+  errorSummary String?
+  createdAt DateTime @default(now())
+
+  @@index([deviceId, state])
+}
+
+model UpdateJob {
+  id            String   @id @default(uuid())
+  deviceId      String
+  device        Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  applicationId String
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  initiatorId   String
+  initiator     User     @relation(fields: [initiatorId], references: [id])
+  targetVersion String
+  packageId     String
+  state         String   @default("awaiting_confirmation")
+  exitCode      Int?
+  beforeVersion String?
+  afterVersion  String?
+  verification  String?
+  diagnostic    Json?
+  confirmedAt   DateTime?
+  startedAt     DateTime?
+  endedAt       DateTime?
+  createdAt     DateTime @default(now())
+
+  @@index([applicationId, state])
+  @@index([initiatorId])
+}
+
+model AuditEvent {
+  id        String   @id @default(uuid())
+  actorId   String?
+  actor     User?    @relation(fields: [actorId], references: [id])
+  deviceId  String?
+  device    Device?  @relation(fields: [deviceId], references: [id])
+  eventType String
+  target    String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  @@index([deviceId, eventType])
+}
+
+model SecurityFinding {
+  id           String   @id @default(uuid())
+  packageId    String
+  advisoryId   String
+  severity     String
+  affectedRange String?
+  source       String
+  lastVerifiedAt DateTime
+  createdAt    DateTime @default(now())
+
+  @@unique([packageId, advisoryId])
+  @@index([packageId])
+}
+
+model Session {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId, expiresAt])
+}

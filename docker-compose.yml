@@ -1,0 +1,25 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: updatepilot
+      POSTGRES_USER: updatepilot
+      POSTGRES_PASSWORD: updatepilot
+    ports:
+      - "5432:5432"
+    volumes:
+      - updatepilot_postgres:/var/lib/postgresql/data
+
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql://updatepilot:updatepilot@postgres:5432/updatepilot?schema=public
+      JWT_SECRET: change-this-long-random-secret
+      PORT: 4000
+    ports:
+      - "4000:4000"
+    depends_on:
+      - postgres
+
+volumes:
+  updatepilot_postgres:

@@ -1,0 +1,102 @@
+import fs from "node:fs";
+import os from "node:os";
+import { loadConfig, saveConfig } from "./config.js";
+import { getInstalledApplications } from "./scanners/inventory.js";
+import { matchAndDetect, executeUpdate } from "./updaters/winget.js";
+
+const backendUrl = process.env.UPDATEPILOT_API_URL || process.env.API_URL || process.env.AGENT_BACKEND_URL || "http://localhost:4000";
+let config = loadConfig();
+
+function formatScanApplication(app) {
+  const optionalString = (value) => typeof value === "string" ? value.trim() : undefined;
+  const release = app.release && {
+    version: optionalString(app.release.version),
+    releaseDate: optionalString(app.release.releaseDate),
+    changelogUrl: optionalString(app.release.changelogUrl),
+    publisherUrl: optionalString(app.release.publisherUrl),
+    source: optionalString(app.release.source)
+  };
+  return {
+    displayName: optionalString(app.displayName) || "",
+    publisher: optionalString(app.publisher),
+    installedVersion: optionalString(app.installedVersion),
+    packageId: optionalString(app.packageId),
+    source: optionalString(app.source),
+    availableVersion: optionalString(app.availableVersion),
+    matchStatus: app.matchStatus,
+    release: release ? Object.fromEntries(Object.entries(release).filter(([, value]) => value !== undefined)) : undefined
+  };
+}
+
+async function request(path, init = {}) {
+  const response = await fetch(`${backendUrl}/api/v1${path}`, { ...init, headers: { "Content-Type": "application/json", "x-agent-device": config?.deviceId, "x-agent-secret": config?.pairingSecret, ...init.headers } });
+  const body = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(body?.error?.message || `Agent API request failed (${response.status})`);
+  return body.data;
+}
+
+async function pair() {
+  if (config?.deviceId && config?.pairingSecret) return;
+  const pairingCode = process.env.AGENT_PAIRING_CODE;
+  if (!pairingCode) throw new Error("First run requires AGENT_PAIRING_CODE. Configure pairing through the dashboard.");
+  const response = await fetch(`${backendUrl}/api/v1/agent/pair`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pairingCode, name: os.hostname(), osVersion: `${process.platform} ${os.release()}`, agentVersion: "0.1.0" }) });
+  const body = await response.json();
+  if (!response.ok) throw new Error(body.error?.message || "Pairing failed");
+  config = { deviceId: body.data.deviceId, pairingSecret: body.data.pairingSecret };
+  saveConfig(config);
+}
+
+async function runScan(jobId) {
+  await request(`/agent/${config.deviceId}/scans/${jobId}`, { method: "POST", body: JSON.stringify({ state: "running" }) });
+  try {
+    const installed = await getInstalledApplications();
+    const applications = (await matchAndDetect(installed)).map(formatScanApplication);
+    console.info(`[UpdatePilot] Parsed ${applications.length} applications; submitting scan.`);
+    await request(`/agent/${config.deviceId}/scans/${jobId}`, { method: "POST", body: JSON.stringify({ state: "completed", applications }) });
+  } catch (error) {
+    await request(`/agent/${config.deviceId}/scans/${jobId}`, { method: "POST", body: JSON.stringify({ state: "failed", errorSummary: error instanceof Error ? error.message : "Unknown scan failure" }) });
+  }
+}
+
+async function runUpdate(job) {
+  await request(`/agent/${config.deviceId}/jobs/${job.id}/result`, { method: "POST", body: JSON.stringify({ state: "running" }) });
+  try {
+    const result = await executeUpdate(job.packageId, job.targetVersion, job.beforeVersion);
+    console.info(`[WinGet] stdout:\n${String(result.stdout)}`);
+    console.info(`[WinGet] stderr:\n${String(result.stderr)}`);
+    let afterVersion = null;
+    const applications = await getInstalledApplications();
+    const found = applications.find((app) => app.displayName?.toLowerCase().includes(job.packageId.split(".").pop()?.toLowerCase() || "\u0000"));
+    if (found?.installedVersion) afterVersion = found.installedVersion;
+    const verified = afterVersion === job.targetVersion;
+    await request(`/agent/${config.deviceId}/jobs/${job.id}/result`, { method: "POST", body: JSON.stringify({ state: "completed", exitCode: result.stdout ? 0 : 0, afterVersion: afterVersion || undefined, verification: verified ? "verified" : "failed", diagnostic: { stdout: String(result.stdout).slice(0, 4000), stderr: String(result.stderr).slice(0, 4000) } }) });
+  } catch (error) {
+    const stdout = String(error && typeof error === "object" && "stdout" in error ? error.stdout : "");
+    const stderr = String(error && typeof error === "object" && "stderr" in error ? error.stderr : "");
+    const exitCode = error && typeof error === "object" && Number.isInteger(error.code) ? error.code : undefined;
+    const message = error instanceof Error ? error.message : "Unknown update failure";
+    console.info(`[WinGet] stdout:\n${stdout}`);
+    console.error(`[WinGet] stderr:\n${stderr}`);
+    const failureReason = `WinGet update failed${exitCode === undefined ? "" : ` with exit code ${exitCode}`}: ${stderr.trim() || message}`;
+    await request(`/agent/${config.deviceId}/jobs/${job.id}/result`, { method: "POST", body: JSON.stringify({ state: "failed", exitCode, verification: "failed", errorSummary: failureReason.slice(0, 1000), diagnostic: { stdout: stdout.slice(0, 4000), stderr: stderr.slice(0, 4000) } }) });
+  }
+}
+
+async function main() {
+  await pair().catch((error) => console.error(error.message));
+  if (!config) throw new Error("Agent is not paired. Set AGENT_PAIRING_CODE and restart.");
+  while (true) {
+    try {
+      const heartbeat = await request(`/agent/${config.deviceId}/heartbeat`, { method: "POST", body: JSON.stringify({ agentVersion: "0.1.0", hostname: os.hostname() }) });
+      for (const job of heartbeat.pendingJobs || []) {
+        if (job.kind === "scan") await runScan(job.id);
+        if (job.kind === "update") await runUpdate(job);
+      }
+    } catch (error) {
+      console.error(`[UpdatePilot] Connection retry: ${error instanceof Error ? error.message : "Unknown error"}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, Number(process.env.AGENT_POLL_INTERVAL_MS || 10000)));
+  }
+}
+
+main();
