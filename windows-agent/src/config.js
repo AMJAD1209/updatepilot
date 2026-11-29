@@ -1,11 +1,9 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 function getConfigPath() {
-  if (process.env.UPDATEPILOT_AGENT_CONFIG) return process.env.UPDATEPILOT_AGENT_CONFIG;
-  if (process.env.APPDATA) return path.join(process.env.APPDATA, "UpdatePilot", "config.json");
-  if (process.pkg) return path.join(path.dirname(process.execPath), "config.json");
-  return path.join(process.cwd(), "agent.json");
+  return path.join(process.env.APPDATA || os.homedir(), "UpdatePilot", "config.json");
 }
 
 export function loadConfig() {
