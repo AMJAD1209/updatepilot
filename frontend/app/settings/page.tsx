@@ -1,4 +1,238 @@
 "use client";
-import { useEffect,useState } from "react";
+
+import { useEffect, useState } from "react";
+import { Download, MonitorCog, Plus, RefreshCw, ShieldAlert } from "lucide-react";
 import { api } from "../lib/api";
-export default function SettingsPage(){const [settings,setSettings]=useState<any>({theme:"system",scanPreferences:"manual",updateConfirmation:true,notifications:false,retentionDays:90});const [message,setMessage]=useState("");useEffect(()=>{api("/settings").then(setSettings).catch(()=>{})},[]);async function save(){setMessage("");try{await api("/settings",{method:"PUT",body:JSON.stringify(settings)});setMessage("Settings saved.");}catch(e:any){setMessage(e.message)}}return <div className="content"><div className="page-head"><div><h1>Settings</h1><div className="subtle">Preferences and data retention</div></div></div>{message&&<div className="card" style={{marginBottom:14}}>{message}</div>}<div className="card" style={{maxWidth:620}}><div className="field"><label htmlFor="theme">Theme</label><select id="theme" className="select" value={settings.theme} onChange={e=>setSettings({...settings,theme:e.target.value})}><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select></div><div className="field"><label htmlFor="scan">Scan preference</label><select id="scan" className="select" value={settings.scanPreferences} onChange={e=>setSettings({...settings,scanPreferences:e.target.value})}><option value="manual">Manual</option></select></div><div className="field"><label><input type="checkbox" checked={settings.updateConfirmation} onChange={e=>setSettings({...settings,updateConfirmation:e.target.checked})}/> Require update confirmation</label></div><div className="field"><label><input type="checkbox" checked={settings.notifications} onChange={e=>setSettings({...settings,notifications:e.target.checked})}/> Enable notifications</label></div><div className="field"><label htmlFor="retention">Retention (days)</label><input id="retention" className="input" type="number" min="1" max="3650" value={settings.retentionDays} onChange={e=>setSettings({...settings,retentionDays:Number(e.target.value)})}/></div><button className="btn btn-primary" onClick={save}>Save settings</button></div></div>}
+
+type Settings = {
+  theme: "light" | "dark" | "system";
+  scanPreferences: string;
+  updateConfirmation: boolean;
+  notifications: boolean;
+  retentionDays: number;
+};
+
+type Device = {
+  id: string;
+  name: string;
+  status: string;
+  agentVersion?: string;
+  lastSeenAt?: string;
+};
+
+type Pairing = {
+  pairingCode: string;
+};
+
+const defaultSettings: Settings = {
+  theme: "system",
+  scanPreferences: "manual",
+  updateConfirmation: true,
+  notifications: false,
+  retentionDays: 90,
+};
+
+export default function SettingsPage() {
+  const [tab, setTab] = useState<"agents" | "preferences">("agents");
+  const [settings, setSettings] = useState<Settings>(defaultSettings);
+  const [devices, setDevices] = useState<Device[]>([]);
+  const [deviceName, setDeviceName] = useState("Windows PC");
+  const [pairing, setPairing] = useState<Pairing | null>(null);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  async function loadDevices() {
+    try {
+      setDevices(await api("/devices"));
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : "Could not load connected devices.");
+    }
+  }
+
+  useEffect(() => {
+    void loadDevices();
+    api("/settings")
+      .then(setSettings)
+      .catch((loadError: unknown) => setError(loadError instanceof Error ? loadError.message : "Could not load preferences."));
+  }, []);
+
+  async function generatePairingCode() {
+    setError("");
+    setMessage("");
+    try {
+      setPairing(await api("/devices/pair", {
+        method: "POST",
+        body: JSON.stringify({ name: deviceName, osVersion: "Windows 10/11", agentVersion: "0.3.0" }),
+      }));
+      await loadDevices();
+    } catch (pairingError) {
+      setError(pairingError instanceof Error ? pairingError.message : "Could not generate a pairing code.");
+    }
+  }
+
+  async function saveSettings() {
+    setError("");
+    setMessage("");
+    try {
+      await api("/settings", { method: "PUT", body: JSON.stringify(settings) });
+      setMessage("Settings saved.");
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : "Could not save settings.");
+    }
+  }
+
+  async function revoke(id: string) {
+    if (!confirm("Revoke this agent credential?")) return;
+    setError("");
+    try {
+      await api(`/devices/${id}/revoke`, { method: "POST" });
+      await loadDevices();
+    } catch (revokeError) {
+      setError(revokeError instanceof Error ? revokeError.message : "Could not revoke this device.");
+    }
+  }
+
+  async function scan(id: string) {
+    setError("");
+    setMessage("");
+    try {
+      await api(`/devices/${id}/scans`, { method: "POST" });
+      setMessage("Scan job queued for the agent.");
+    } catch (scanError) {
+      setError(scanError instanceof Error ? scanError.message : "Could not queue a scan.");
+    }
+  }
+
+  return (
+    <div className="content">
+      <div className="page-head settings-page-head">
+        <div>
+          <h1>Settings &amp; Agent Management</h1>
+          <div className="subtle">Manage connected devices and platform preferences</div>
+        </div>
+        <div className="settings-tabs" role="tablist" aria-label="Settings sections">
+          <button type="button" role="tab" aria-selected={tab === "agents"} className={tab === "agents" ? "active" : ""} onClick={() => setTab("agents")}>
+            Agent &amp; Devices
+          </button>
+          <button type="button" role="tab" aria-selected={tab === "preferences"} className={tab === "preferences" ? "active" : ""} onClick={() => setTab("preferences")}>
+            Preferences &amp; System
+          </button>
+        </div>
+      </div>
+
+      {error && <div className="error" role="alert">{error}</div>}
+      {message && <div className="settings-message" role="status">{message}</div>}
+
+      {tab === "agents" ? (
+        <>
+          <section className="agent-hero">
+            <div className="agent-hero-top">
+              <div className="agent-hero-icon"><MonitorCog size={25} /></div>
+              <div className="agent-release-badges">
+                <span className="badge badge-muted">Windows Desktop Agent v0.3.0</span>
+                <span className="badge badge-success">Official Release</span>
+              </div>
+            </div>
+            <h2>Download UpdatePilot Windows Agent</h2>
+            <p className="subtle">Connect Windows devices to inventory applications, detect updates, and run approved scans.</p>
+            <div className="agent-chips">
+              <span>Windows 10/11 (x64/ARM64)</span>
+              <span>WinGet CLI (Preinstalled)</span>
+              <span>Node.js or Standalone EXE</span>
+            </div>
+            <div className="agent-actions">
+              <a className="btn btn-primary" href="/downloads/UpdatePilot-Agent.exe" download="UpdatePilot-Agent.exe">
+                <Download size={17} /> Download for Windows
+              </a>
+              <div className="agent-pair-controls">
+                <label className="visually-hidden" htmlFor="pair-device-name">Device name</label>
+                <input id="pair-device-name" className="input" value={deviceName} onChange={(event) => setDeviceName(event.target.value)} />
+                <button className="btn" type="button" onClick={generatePairingCode}>
+                  <Plus size={17} /> Generate Pairing Code
+                </button>
+              </div>
+            </div>
+            {pairing && (
+              <div className="pairing-result">
+                <div>
+                  <span className="subtle">Your one-time pairing code</span>
+                  <code className="pairing-code">{pairing.pairingCode}</code>
+                </div>
+                <span className="subtle">Paste this code into the UpdatePilot Agent window.</span>
+              </div>
+            )}
+            <div className="smartscreen-notice">
+              <ShieldAlert size={19} />
+              <span><strong>Windows SmartScreen notice:</strong> The agent may show a SmartScreen prompt on first launch. Choose <strong>More info</strong>, then <strong>Run anyway</strong> to continue.</span>
+            </div>
+          </section>
+
+          <div className="settings-agent-grid">
+            <section className="card setup-guide">
+              <div className="settings-section-title">
+                <div><h2>Step-by-Step Setup Guide</h2><p className="subtle">Pair a Windows device in a few steps.</p></div>
+              </div>
+              <ol>
+                <li><span>1</span><div><strong>Download and run UpdatePilot-Agent.exe</strong><p>Save the standalone EXE on the Windows device you want to manage, then double-click it.</p></div></li>
+                <li><span>2</span><div><strong>Click + Generate Pairing Code</strong><p>Create a one-time code for this device from the dashboard.</p></div></li>
+                <li><span>3</span><div><strong>Paste the code into the UpdatePilot Agent window</strong><p>The agent will pair and connect automatically.</p></div></li>
+                <li><span>4</span><div><strong>Run your first scan</strong><p>Once connected, use Run scan to inventory installed applications.</p></div></li>
+              </ol>
+            </section>
+
+            <section className="card devices-section">
+              <div className="settings-section-title">
+                <div><h2>Connected devices</h2><p className="subtle">Manage paired Windows agents.</p></div>
+                <button className="icon-btn" type="button" onClick={() => void loadDevices()} aria-label="Refresh connected devices"><RefreshCw size={16} /></button>
+              </div>
+              <div className="table-wrap">
+                <table>
+                  <thead><tr><th>Device</th><th>Status</th><th>Agent</th><th>Last seen</th><th>Actions</th></tr></thead>
+                  <tbody>
+                    {devices.map((device) => (
+                      <tr key={device.id}>
+                        <td><strong>{device.name}</strong></td>
+                        <td><span className={`badge ${device.status === "online" ? "badge-success" : "badge-muted"}`}>{device.status}</span></td>
+                        <td>{device.agentVersion || "Unknown"}</td>
+                        <td>{device.lastSeenAt ? new Date(device.lastSeenAt).toLocaleString() : "Never"}</td>
+                        <td className="device-actions">
+                          <button className="btn" type="button" onClick={() => void scan(device.id)}>Run scan</button>
+                          <button className="btn btn-danger" type="button" onClick={() => void revoke(device.id)}>Revoke</button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {!devices.length && <div className="empty">No connected devices yet.</div>}
+              </div>
+            </section>
+          </div>
+        </>
+      ) : (
+        <section className="card preferences-card">
+          <h2>Preferences &amp; System</h2>
+          <p className="subtle">Customize dashboard behavior and data retention.</p>
+          <div className="field">
+            <label htmlFor="theme">Theme</label>
+            <select id="theme" className="select" value={settings.theme} onChange={(event) => setSettings({ ...settings, theme: event.target.value as Settings["theme"] })}>
+              <option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option>
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="scan">Scan preference</label>
+            <select id="scan" className="select" value={settings.scanPreferences} onChange={(event) => setSettings({ ...settings, scanPreferences: event.target.value })}>
+              <option value="manual">Manual</option>
+            </select>
+          </div>
+          <div className="field"><label><input type="checkbox" checked={settings.updateConfirmation} onChange={(event) => setSettings({ ...settings, updateConfirmation: event.target.checked })} /> Require update confirmation</label></div>
+          <div className="field"><label><input type="checkbox" checked={settings.notifications} onChange={(event) => setSettings({ ...settings, notifications: event.target.checked })} /> Enable notifications</label></div>
+          <div className="field">
+            <label htmlFor="retention">Retention (days)</label>
+            <input id="retention" className="input" type="number" min="1" max="3650" value={settings.retentionDays} onChange={(event) => setSettings({ ...settings, retentionDays: Number(event.target.value) })} />
+          </div>
+          <button className="btn btn-primary" type="button" onClick={saveSettings}>Save settings</button>
+        </section>
+      )}
+    </div>
+  );
+}

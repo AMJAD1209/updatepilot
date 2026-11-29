@@ -1,10 +1,11 @@
 import fs from "node:fs";
 import os from "node:os";
+import { createInterface } from "node:readline/promises";
 import { loadConfig, saveConfig } from "./config.js";
 import { getInstalledApplications } from "./scanners/inventory.js";
 import { matchAndDetect, executeUpdate } from "./updaters/winget.js";
 
-const backendUrl = process.env.UPDATEPILOT_API_URL || process.env.API_URL || process.env.AGENT_BACKEND_URL || "http://localhost:4000";
+const backendUrl = process.env.UPDATEPILOT_API_URL || process.env.API_URL || process.env.AGENT_BACKEND_URL || "https://updatepilot-production.up.railway.app";
 let config = loadConfig();
 
 function formatScanApplication(app) {
@@ -37,13 +38,27 @@ async function request(path, init = {}) {
 
 async function pair() {
   if (config?.deviceId && config?.pairingSecret) return;
-  const pairingCode = process.env.AGENT_PAIRING_CODE;
-  if (!pairingCode) throw new Error("First run requires AGENT_PAIRING_CODE. Configure pairing through the dashboard.");
+  const codeFlagIndex = process.argv.findIndex((argument) => argument === "--code" || argument === "--pairing-code");
+  const codeFlag = codeFlagIndex === -1 ? undefined : process.argv[codeFlagIndex + 1];
+  const codeEqualsFlag = process.argv.find((argument) => argument.startsWith("--code=") || argument.startsWith("--pairing-code="));
+  const pairingCode = (process.env.AGENT_PAIRING_CODE || codeFlag || codeEqualsFlag?.slice(codeEqualsFlag.indexOf("=") + 1) || "").trim()
+    || await promptForPairingCode();
   const response = await fetch(`${backendUrl}/api/v1/agent/pair`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pairingCode, name: os.hostname(), osVersion: `${process.platform} ${os.release()}`, agentVersion: "0.1.0" }) });
-  const body = await response.json();
-  if (!response.ok) throw new Error(body.error?.message || "Pairing failed");
+  const body = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(body?.error?.message || "Pairing failed");
   config = { deviceId: body.data.deviceId, pairingSecret: body.data.pairingSecret };
   saveConfig(config);
+}
+
+async function promptForPairingCode() {
+  const prompt = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    const pairingCode = (await prompt.question("Enter Pairing Code from UpdatePilot Dashboard: ")).trim();
+    if (!pairingCode) throw new Error("A pairing code is required.");
+    return pairingCode;
+  } finally {
+    prompt.close();
+  }
 }
 
 async function runScan(jobId) {
@@ -83,8 +98,7 @@ async function runUpdate(job) {
 }
 
 async function main() {
-  await pair().catch((error) => console.error(error.message));
-  if (!config) throw new Error("Agent is not paired. Set AGENT_PAIRING_CODE and restart.");
+  await pair();
   while (true) {
     try {
       const heartbeat = await request(`/agent/${config.deviceId}/heartbeat`, { method: "POST", body: JSON.stringify({ agentVersion: "0.1.0", hostname: os.hostname() }) });
@@ -99,4 +113,7 @@ async function main() {
   }
 }
 
-main();
+main().catch((error) => {
+  console.error(`[UpdatePilot] ${error instanceof Error ? error.message : "Agent failed to start."}`);
+  process.exitCode = 1;
+});

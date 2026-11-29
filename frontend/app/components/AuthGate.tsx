@@ -10,12 +10,13 @@ import {
   ShieldCheck,
   History,
   Settings,
-  MonitorCog,
   RadioTower,
   Lock,
   LogOut,
+  BookOpen,
+  UserRound,
 } from "lucide-react";
-import { api } from "../lib/api";
+import { API_BASE_URL, api } from "../lib/api";
 
 function isTokenValid(token: string | null): boolean {
   if (!token) return false;
@@ -35,6 +36,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [token, setToken] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState("");
+  const [apiConnected, setApiConnected] = useState<boolean | null>(null);
   const [mode, setMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -51,6 +53,25 @@ export default function AuthGate({ children }: { children: ReactNode }) {
       localStorage.removeItem("updatepilot_user");
     }
     setReady(true);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    async function checkApi() {
+      try {
+        const response = await fetch(`${API_BASE_URL}/api/v1/health`);
+        if (active) setApiConnected(response.ok);
+      } catch {
+        if (active) setApiConnected(false);
+      }
+    }
+
+    void checkApi();
+    const interval = window.setInterval(checkApi, 15000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
   }, []);
 
   function toggleTheme() {
@@ -217,17 +238,38 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     ["Overview", "/", LayoutDashboard],
     ["Applications", "/applications", Package],
     ["Updates", "/updates", RefreshCw],
-    ["Security", "/security", ShieldCheck],
+    ["Security insights", "/security", ShieldCheck],
     ["History", "/history", History],
-    ["Settings", "/settings", Settings],
-    ["Agents", "/agents", MonitorCog],
+    ["Settings & Agent", "/settings", Settings],
   ] as const;
+  const displayName = userEmail
+    .split("@")[0]
+    .replace(/[._-]+/g, " ")
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
 
   return (
     <div className="shell">
       <style>{`
         .nav a.active{background:var(--primary-soft);color:var(--primary)}
-        .user-pill{font-size:13px;font-weight:600;color:var(--muted);background:var(--bg);border:1px solid var(--line);padding:6px 12px;border-radius:999px}
+        .nav-section-label{padding:10px 12px 6px;color:var(--muted);font-size:10px;font-weight:800;letter-spacing:.1em}
+        .sidebar-footer{display:grid;gap:10px;margin-top:auto;padding-top:18px}
+        .profile-card,.docs-card{display:flex;align-items:center;gap:10px;padding:11px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);min-width:0}
+        .profile-avatar{width:34px;height:34px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--primary-soft);color:var(--primary)}
+        .profile-copy,.docs-copy{display:grid;gap:3px;min-width:0;flex:1}
+        .profile-copy strong,.docs-copy strong{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+        .profile-copy span,.docs-copy span{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+        .profile-logout{width:30px;height:30px;flex:none;border:0;border-radius:7px;background:transparent;color:var(--muted);display:grid;place-items:center}
+        .profile-logout:hover{background:var(--panel);color:var(--danger)}
+        .docs-card:hover{border-color:var(--primary);color:var(--primary)}
+        .topbar{justify-content:space-between}
+        .topbar-title{font-size:15px;font-weight:750;letter-spacing:-.01em}
+        .topbar-actions{display:flex;align-items:center;gap:10px}
+        .api-status{display:inline-flex;align-items:center;gap:7px;padding:7px 11px;border:1px solid var(--line);border-radius:999px;font-size:12px;font-weight:700;color:var(--muted);white-space:nowrap}
+        .api-status-dot{width:7px;height:7px;border-radius:50%;background:var(--muted)}
+        .api-status.connected{color:var(--success);border-color:rgba(22,130,93,.25);background:rgba(22,130,93,.06)}
+        .api-status.connected .api-status-dot{background:var(--success)}
+        .api-status.disconnected{color:var(--danger);border-color:rgba(180,35,24,.25);background:rgba(180,35,24,.06)}
+        .api-status.disconnected .api-status-dot{background:var(--danger)}
       `}</style>
       <aside className="sidebar">
         <div className="brand">
@@ -237,6 +279,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
           <span>UpdatePilot</span>
         </div>
         <nav className="nav">
+          <div className="nav-section-label">MANAGEMENT</div>
           {nav.map(([label, href, Icon]) => (
             <Link href={href} key={href} className={pathname === href ? "active" : ""}>
               <Icon size={18} />
@@ -244,17 +287,39 @@ export default function AuthGate({ children }: { children: ReactNode }) {
             </Link>
           ))}
         </nav>
+        <div className="sidebar-footer">
+          <a className="docs-card" href={`${API_BASE_URL}/docs`} target="_blank" rel="noreferrer">
+            <BookOpen size={18} />
+            <div className="docs-copy">
+              <strong>API Docs</strong>
+              <span>Open Swagger</span>
+            </div>
+            <span aria-hidden="true">→</span>
+          </a>
+          <div className="profile-card">
+            <div className="profile-avatar"><UserRound size={17} /></div>
+            <div className="profile-copy">
+              <strong>{displayName || userEmail}</strong>
+              <span>{userEmail}</span>
+            </div>
+            <button className="profile-logout" onClick={handleLogout} title="Sign out" aria-label="Sign out">
+              <LogOut size={16} />
+            </button>
+          </div>
+        </div>
       </aside>
       <main className="main">
         <header className="topbar">
-          {userEmail && <span className="user-pill">{userEmail}</span>}
-          <button className="icon-btn" aria-label="Toggle theme" onClick={toggleTheme}>
-            ◐
-          </button>
-          <button className="btn" onClick={handleLogout} title="Sign out">
-            <LogOut size={16} />
-            <span>Logout</span>
-          </button>
+          <span className="topbar-title">Platform Dashboard</span>
+          <div className="topbar-actions">
+            <span className={`api-status ${apiConnected === null ? "" : apiConnected ? "connected" : "disconnected"}`} role="status">
+              <span className="api-status-dot" />
+              {apiConnected === null ? "Checking API" : apiConnected ? "API Connected" : "API Disconnected"}
+            </span>
+            <button className="icon-btn" aria-label="Toggle theme" onClick={toggleTheme}>
+              ◐
+            </button>
+          </div>
         </header>
         {children}
       </main>
