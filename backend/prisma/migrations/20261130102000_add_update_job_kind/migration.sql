@@ -1,0 +1,2 @@
+ALTER TABLE "UpdateJob"
+ADD COLUMN "kind" TEXT NOT NULL DEFAULT 'update';

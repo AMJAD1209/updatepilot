@@ -28,6 +28,7 @@ model Device {
   status        String           @default("pending")
   lastSeenAt    DateTime?
   pairingCode   String?
+  pairingExpiresAt DateTime?
   credentials   AgentCredential[]
   applications  Application[]
   scanJobs      ScanJob[]
@@ -102,6 +103,7 @@ model ScanJob {
 
 model UpdateJob {
   id            String   @id @default(uuid())
+  kind          String   @default("update")
   deviceId      String
   device        Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
   applicationId String

@@ -1,7 +1,7 @@
 export type StoreDevice = {
   id: string; ownerId: string; name: string; osVersion?: string; agentVersion?: string;
   status: "pending" | "online" | "offline" | "revoked"; lastSeenAt?: string; pairingCode?: string;
-  credentialHash?: string; createdAt: string;
+  pairingExpiresAt?: string; credentialHash?: string; createdAt: string;
 };
 export type StoreApplication = {
   id: string; deviceId: string; displayName: string; publisher?: string;
@@ -11,7 +11,7 @@ export type StoreApplication = {
   updatedAt: string;
 };
 export type StoreJob = {
-  id: string; deviceId: string; state: string; kind: "scan" | "update";
+  id: string; deviceId: string; state: string; kind: "scan" | "update" | "upgrade";
   applicationId?: string; applicationName?: string; targetVersion?: string; packageId?: string;
   beforeVersion?: string; afterVersion?: string; exitCode?: number;
   verification?: "pending" | "verified" | "failed";

@@ -29,6 +29,7 @@ export async function matchAndDetect(applications) {
     const result = await execFileAsync("winget.exe", ["upgrade", "--include-unknown", "--accept-source-agreements", "--disable-interactivity"], { windowsHide: true, timeout: 180000, maxBuffer: 16 * 1024 * 1024 });
     wingetOutput = result.stdout;
   } catch (error) {
+    console.warn(`[UpdatePilot] WinGet upgrade inventory failed: ${error instanceof Error ? error.message : "Unknown WinGet error"}`);
     return applications.map((app) => ({ ...app, matchStatus: "unknown", availableVersion: undefined }));
   }
   const packages = parseUpgradeOutput(wingetOutput);

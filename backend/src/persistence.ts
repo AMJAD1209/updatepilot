@@ -48,6 +48,7 @@ export function initializePersistence(): Promise<void> {
         status: device.status as StoreDevice["status"],
         lastSeenAt: asIso(device.lastSeenAt),
         pairingCode: device.pairingCode ?? undefined,
+        pairingExpiresAt: asIso(device.pairingExpiresAt),
         credentialHash: device.credentials[0]?.credentialHash,
         createdAt: device.createdAt.toISOString()
       }));
@@ -78,7 +79,7 @@ export function initializePersistence(): Promise<void> {
           errorSummary: job.errorSummary ?? undefined, createdAt: job.createdAt.toISOString()
         })),
         ...updates.map((job): StoreJob => ({
-          id: job.id, deviceId: job.deviceId, kind: "update", state: job.state,
+          id: job.id, deviceId: job.deviceId, kind: (job.kind === "upgrade" ? "upgrade" : "update"), state: job.state,
           applicationId: job.applicationId, targetVersion: job.targetVersion,
           packageId: job.packageId, beforeVersion: job.beforeVersion ?? undefined,
           afterVersion: job.afterVersion ?? undefined, exitCode: job.exitCode ?? undefined,
@@ -137,12 +138,13 @@ export function persistStore(): Promise<void> {
             id: device.id, ownerId: device.ownerId, name: device.name,
             osVersion: device.osVersion, agentVersion: device.agentVersion,
             status: device.status, lastSeenAt: asDate(device.lastSeenAt),
-            pairingCode: device.pairingCode, createdAt: new Date(device.createdAt)
+            pairingCode: device.pairingCode, pairingExpiresAt: asDate(device.pairingExpiresAt), createdAt: new Date(device.createdAt)
           },
           update: {
             ownerId: device.ownerId, name: device.name, osVersion: device.osVersion,
             agentVersion: device.agentVersion, status: device.status,
-            lastSeenAt: asDate(device.lastSeenAt), pairingCode: device.pairingCode
+            lastSeenAt: asDate(device.lastSeenAt), pairingCode: device.pairingCode,
+            pairingExpiresAt: asDate(device.pairingExpiresAt)
           }
         });
         if (device.credentialHash) {
@@ -217,6 +219,7 @@ export function persistStore(): Promise<void> {
             where: { id: job.id },
             create: {
               id: job.id, deviceId: job.deviceId, applicationId: job.applicationId,
+              kind: job.kind,
               initiatorId: job.initiatedBy, targetVersion: job.targetVersion,
               packageId: job.packageId, state: job.state, exitCode: job.exitCode,
               beforeVersion: job.beforeVersion, afterVersion: job.afterVersion,
@@ -226,6 +229,7 @@ export function persistStore(): Promise<void> {
             },
             update: {
               deviceId: job.deviceId, applicationId: job.applicationId,
+              kind: job.kind,
               initiatorId: job.initiatedBy, targetVersion: job.targetVersion,
               packageId: job.packageId, state: job.state, exitCode: job.exitCode,
               beforeVersion: job.beforeVersion, afterVersion: job.afterVersion,

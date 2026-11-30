@@ -82,4 +82,96 @@ describe("UpdatePilot API", () => {
     const response = await request(app).post("/api/v1/updates/app_unknown/preview").set("Authorization", `Bearer ${token}`);
     expect(response.status).toBe(404);
   });
+
+  it("generates expiring UpdatePilot pairing codes", async () => {
+    const response = await request(app).post("/api/v1/agents/pairing-codes").set("Authorization", `Bearer ${token}`).send({ name: "Formatted PC" });
+    expect(response.status).toBe(201);
+    expect(response.body.data.pairingCode).toMatch(/^UPDT-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+    expect(Date.parse(response.body.data.expiresAt)).toBeGreaterThan(Date.now());
+    expect(response.body.data).not.toHaveProperty("pairingSecret");
+    const another = await request(app).post("/api/v1/agents/pairing-codes").set("Authorization", `Bearer ${token}`).send({ name: "Another PC" });
+    expect(another.body.data.pairingCode).not.toBe(response.body.data.pairingCode);
+    const auditEvent = store.audit.find((event) => event.deviceId === response.body.data.id);
+    expect(auditEvent).not.toHaveProperty("target");
+    expect(JSON.stringify(auditEvent)).not.toContain(response.body.data.pairingCode);
+    const history = await request(app).get("/api/v1/history").set("Authorization", `Bearer ${token}`);
+    expect(history.body.data).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: "audit", eventType: "pairing_code.created", deviceId: response.body.data.id })
+    ]));
+  });
+
+  it("accepts legacy raw hex pairing codes", async () => {
+    const code = "abcdef0123456789abcdef0123456789";
+    const pairing = await request(app).post("/api/v1/devices/pair").set("Authorization", `Bearer ${token}`).send({ name: "Legacy PC", pairingCode: code });
+    expect(pairing.status).toBe(201);
+    const agent = await request(app).post("/api/v1/agent/pair").send({ pairingCode: code, name: "Legacy PC" });
+    expect(agent.status).toBe(200);
+  });
+
+  it("reports heartbeat status and replaces upgrade inventory", async () => {
+    const pairing = await request(app).post("/api/v1/devices/pair").set("Authorization", `Bearer ${token}`).send({ name: "Inventory PC" });
+    const agent = await request(app).post("/api/v1/agent/pair").send({ pairingCode: pairing.body.data.pairingCode, name: "Inventory PC" });
+    const headers = { "x-agent-device": agent.body.data.deviceId, "x-agent-secret": agent.body.data.pairingSecret };
+    const heartbeat = await request(app).post(`/api/v1/agent/${agent.body.data.deviceId}/heartbeat`).set(headers).send({ agentVersion: "0.3.0" });
+    expect(heartbeat.status).toBe(200);
+    expect(heartbeat.body.data.pendingJobs).toEqual(expect.any(Array));
+    const inventory = await request(app).post(`/api/v1/agent/${agent.body.data.deviceId}/inventory`).set(headers).send({
+      applications: [{ displayName: "Git", packageId: "Git.Git", installedVersion: "2.56.1", matchStatus: "matched", availableVersion: "2.56.1" }]
+    });
+    expect(inventory.status).toBe(200);
+    expect(inventory.body.data.applicationCount).toBe(1);
+  });
+
+  it("queues upgrades by package ID and exposes overview metrics", async () => {
+    const pairing = await request(app).post("/api/v1/devices/pair").set("Authorization", `Bearer ${token}`).send({ name: "Upgrade PC" });
+    const appId = store.id("app");
+    store.applications.push({
+      id: appId, deviceId: pairing.body.data.id, displayName: "Git",
+      packageId: "Git.Git", installedVersion: "2.56.0", availableVersion: "2.56.1",
+      matchStatus: "matched", updatedAt: store.now()
+    });
+    store.applications.push({
+      id: `${appId}_unmatched`, deviceId: pairing.body.data.id, displayName: "Unmatched App",
+      matchStatus: "unmatched", updatedAt: store.now()
+    });
+    store.jobs.push({
+      id: store.id("legacy-update"), kind: "update", deviceId: pairing.body.data.id,
+      state: "awaiting_agent", createdAt: store.now()
+    });
+    const upgrade = await request(app).post("/api/v1/updates/upgrade").set("Authorization", `Bearer ${token}`).send({ applicationId: appId });
+    expect(upgrade.status).toBe(202);
+    expect(upgrade.body.data.kind).toBe("upgrade");
+    expect(upgrade.body.data.packageId).toBe("Git.Git");
+    expect(upgrade.body.data.applicationId).toBe(appId);
+    const availableApplications = await request(app).get("/api/v1/applications?status=updates").set("Authorization", `Bearer ${token}`);
+    expect(availableApplications.body.data.items).toEqual(expect.arrayContaining([expect.objectContaining({ id: appId })]));
+    const mismatchedPackage = await request(app).post("/api/v1/updates/upgrade").set("Authorization", `Bearer ${token}`).send({ applicationId: appId, packageId: "Other.Package" });
+    expect(mismatchedPackage.status).toBe(409);
+    const overview = await request(app).get("/api/v1/overview").set("Authorization", `Bearer ${token}`);
+    expect(overview.status).toBe(200);
+    expect(overview.body.data.api.version).toBe("1.0.0");
+    expect(overview.body.data.devices.total).toBeGreaterThanOrEqual(1);
+    expect(overview.body.data.applications.unmatched).toBeGreaterThanOrEqual(1);
+    expect(overview.body.data.updates.queued).toBeGreaterThanOrEqual(2);
+  });
+
+  it("binds agent credentials to the route device ID on every device-scoped route", async () => {
+    const firstPairing = await request(app).post("/api/v1/devices/pair").set("Authorization", `Bearer ${token}`).send({ name: "Credential Owner" });
+    const firstAgent = await request(app).post("/api/v1/agent/pair").send({ pairingCode: firstPairing.body.data.pairingCode, name: "Credential Owner" });
+    const secondPairing = await request(app).post("/api/v1/devices/pair").set("Authorization", `Bearer ${token}`).send({ name: "Different Device" });
+    const secondAgent = await request(app).post("/api/v1/agent/pair").send({ pairingCode: secondPairing.body.data.pairingCode, name: "Different Device" });
+    const headers = { "x-agent-device": firstAgent.body.data.deviceId, "x-agent-secret": firstAgent.body.data.pairingSecret };
+    const target = secondAgent.body.data.deviceId;
+    const paths = [
+      `/api/v1/agent/${target}/heartbeat`,
+      `/api/v1/agent/${target}/jobs/poll`,
+      `/api/v1/agent/${target}/scans/nonexistent`,
+      `/api/v1/agent/${target}/inventory`,
+      `/api/v1/agent/${target}/jobs/nonexistent/result`
+    ];
+    for (const path of paths) {
+      const response = await request(app).post(path).set(headers).send({});
+      expect(response.status, path).toBe(401);
+    }
+  });
 });

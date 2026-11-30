@@ -23,6 +23,7 @@ type Device = {
 
 type Pairing = {
   pairingCode: string;
+  expiresAt?: string;
 };
 
 const defaultSettings: Settings = {
@@ -38,7 +39,10 @@ export default function SettingsPage() {
   const [settings, setSettings] = useState<Settings>(defaultSettings);
   const [devices, setDevices] = useState<Device[]>([]);
   const [deviceName, setDeviceName] = useState("Windows PC");
+  const [osVersion, setOsVersion] = useState("Windows 11");
   const [pairing, setPairing] = useState<Pairing | null>(null);
+  const [pairingOpen, setPairingOpen] = useState(false);
+  const [pairingLoading, setPairingLoading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -61,23 +65,45 @@ export default function SettingsPage() {
   async function generatePairingCode() {
     setError("");
     setMessage("");
+    setPairingLoading(true);
     try {
-      const generatedPairing = await api("/devices/pair", {
+      const generatedPairing = await api("/agents/pairing-codes", {
         method: "POST",
-        body: JSON.stringify({ name: deviceName, osVersion: "Windows 10/11", agentVersion: "0.3.0" }),
+        body: JSON.stringify({ name: deviceName, osVersion, agentVersion: "0.3.1" }),
       });
-      setPairing(generatedPairing);
+      setPairing({ pairingCode: generatedPairing.pairingCode, expiresAt: generatedPairing.expiresAt });
       setCopied(false);
       await loadDevices();
     } catch (pairingError) {
       setError(pairingError instanceof Error ? pairingError.message : "Could not generate a pairing code.");
+    } finally {
+      setPairingLoading(false);
     }
   }
 
   async function copyPairingCode() {
     if (!pairing) return;
     try {
-      await navigator.clipboard.writeText(pairing.pairingCode);
+      let copiedToClipboard = false;
+      try {
+        await navigator.clipboard?.writeText(pairing.pairingCode);
+        copiedToClipboard = Boolean(navigator.clipboard?.writeText);
+      } catch {
+        copiedToClipboard = false;
+      }
+      if (!copiedToClipboard) {
+        const codeInput = document.createElement("textarea");
+        codeInput.value = pairing.pairingCode;
+        codeInput.setAttribute("readonly", "");
+        codeInput.style.position = "fixed";
+        codeInput.style.opacity = "0";
+        document.body.appendChild(codeInput);
+        codeInput.select();
+        copiedToClipboard = document.execCommand("copy");
+        codeInput.remove();
+      }
+      if (!copiedToClipboard) throw new Error("Clipboard access is unavailable in this browser.");
+      setError("");
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch (copyError) {
@@ -135,7 +161,7 @@ export default function SettingsPage() {
         </div>
       </div>
 
-      {error && <div className="error" role="alert">{error}</div>}
+      {error && !pairingOpen && <div className="error" role="alert">{error}</div>}
       {message && <div className="settings-message" role="status">{message}</div>}
 
       {tab === "agents" ? (
@@ -144,7 +170,7 @@ export default function SettingsPage() {
             <div className="agent-hero-top">
               <div className="agent-hero-icon"><MonitorCog size={25} /></div>
               <div className="agent-release-badges">
-                <span className="badge badge-muted">Windows Desktop Agent v0.3.0</span>
+                <span className="badge badge-muted">Windows Desktop Agent v0.3.1</span>
                 <span className="badge badge-success">Official Release</span>
               </div>
             </div>
@@ -160,25 +186,11 @@ export default function SettingsPage() {
                 <Download size={17} /> Download for Windows
               </a>
               <div className="agent-pair-controls">
-                <label htmlFor="pair-device-name">Device name</label>
-                <input id="pair-device-name" className="input" value={deviceName} onChange={(event) => setDeviceName(event.target.value)} />
-                <button className="btn" type="button" onClick={generatePairingCode}>
+                <button className="btn" type="button" onClick={() => { setPairingOpen(true); setPairing(null); setError(""); }}>
                   <Plus size={17} /> Generate Pairing Code
                 </button>
               </div>
             </div>
-            {pairing && (
-              <div className="pairing-result">
-                <div className="pairing-code-copy">
-                  <span className="subtle">Your one-time pairing code</span>
-                  <code className="pairing-code">{pairing.pairingCode}</code>
-                </div>
-                <button className="btn pairing-copy-button" type="button" onClick={copyPairingCode} aria-live="polite">
-                  {copied ? <Check size={16} /> : <Copy size={16} />}
-                  {copied ? "Copied!" : "Copy"}
-                </button>
-              </div>
-            )}
             <div className="smartscreen-notice">
               <ShieldAlert size={19} />
               <span><strong>Windows SmartScreen notice:</strong> The agent may show a SmartScreen prompt on first launch. Choose <strong>More info</strong>, then <strong>Run anyway</strong> to continue.</span>
@@ -194,7 +206,6 @@ export default function SettingsPage() {
                 <li><span className="setup-step-number">1</span><div><strong>Download and run UpdatePilot-Agent.exe</strong><p>Save the standalone EXE on the Windows device you want to manage, then double-click it.</p></div></li>
                 <li><span className="setup-step-number">2</span><div><strong>Click + Generate Pairing Code</strong><p>Create a one-time code for this device from the dashboard.</p></div></li>
                 <li><span className="setup-step-number">3</span><div><strong>Paste the code into the UpdatePilot Agent window</strong><p>The agent will pair and connect automatically.</p></div></li>
-                <li><span className="setup-step-number">4</span><div><strong>Run your first scan</strong><p>Once connected, use Run scan to inventory installed applications.</p></div></li>
               </ol>
             </section>
 
@@ -250,6 +261,32 @@ export default function SettingsPage() {
           </div>
           <button className="btn btn-primary" type="button" onClick={saveSettings}>Save settings</button>
         </section>
+      )}
+      {pairingOpen && (
+        <div className="dialog-backdrop" role="presentation">
+          <div className="dialog pairing-dialog" role="dialog" aria-modal="true" aria-labelledby="pairing-dialog-title">
+            <div className="dialog-title-row">
+              <div><h2 id="pairing-dialog-title">{pairing ? "Device pairing code" : "Pair New Device"}</h2><p className="subtle">Create a one-time code to connect an UpdatePilot Windows Agent.</p></div>
+              <button className="icon-btn" type="button" aria-label="Close pairing dialog" onClick={() => setPairingOpen(false)}>×</button>
+            </div>
+            {!pairing ? (
+              <>
+                <div className="field"><label htmlFor="pair-device-name">Device name</label><input id="pair-device-name" className="input" value={deviceName} maxLength={100} onChange={(event) => setDeviceName(event.target.value)} /></div>
+                <div className="field"><label htmlFor="pair-os-version">Operating system</label><input id="pair-os-version" className="input" value={osVersion} onChange={(event) => setOsVersion(event.target.value)} /></div>
+                {error && <div className="error" role="alert">{error}</div>}
+                <div className="dialog-actions"><button className="btn" type="button" onClick={() => setPairingOpen(false)}>Cancel</button><button className="btn btn-primary" type="button" disabled={pairingLoading || !deviceName.trim()} onClick={() => void generatePairingCode()}><Plus size={16}/>{pairingLoading ? "Generating…" : "Generate code"}</button></div>
+              </>
+            ) : (
+              <>
+                <div className="pairing-modal-code"><span className="subtle">One-time pairing code</span><code>{pairing.pairingCode}</code><button className="btn" type="button" onClick={() => void copyPairingCode()}>{copied ? <Check size={16}/> : <Copy size={16}/>} {copied ? "Copied" : "Copy code"}</button></div>
+                <p className="pairing-expiry">{pairing.expiresAt ? `Expires in 15 minutes, at ${new Date(pairing.expiresAt).toLocaleString()}.` : "Expires in 15 minutes."} Keep this code private; it is used only by the local agent.</p>
+                {error && <div className="error" role="alert">{error}</div>}
+                <div className="pairing-instructions"><strong>Finish setup</strong><ol><li>Download and run the Windows agent on <b>{deviceName}</b>.</li><li>Wait for the agent window to ask for a pairing code.</li><li>Enter the one-time pairing code shown above.</li><li>Wait for the device to connect, then run its first inventory scan.</li></ol><a className="btn btn-primary" href="/downloads/UpdatePilot-Agent.exe" download="UpdatePilot-Agent.exe"><Download size={16}/> Download Windows Agent v0.3.1</a></div>
+                <div className="dialog-actions"><button className="btn" type="button" onClick={() => { setPairing(null); setCopied(false); }}>Generate another</button><button className="btn btn-primary" type="button" onClick={() => setPairingOpen(false)}>Done</button></div>
+              </>
+            )}
+          </div>
+        </div>
       )}
     </div>
   );

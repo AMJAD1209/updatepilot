@@ -235,7 +235,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   }
 
   const nav = [
-    ["Overview", "/", LayoutDashboard],
+    ["Overview", "/overview", LayoutDashboard],
     ["Applications", "/applications", Package],
     ["Updates", "/updates", RefreshCw],
     ["Security insights", "/security", ShieldCheck],
@@ -281,7 +281,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         <nav className="nav">
           <div className="nav-section-label">MANAGEMENT</div>
           {nav.map(([label, href, Icon]) => (
-            <Link href={href} key={href} className={pathname === href ? "active" : ""}>
+            <Link href={href} key={href} className={pathname === href || (href === "/overview" && pathname === "/") ? "active" : ""}>
               <Icon size={18} />
               <span>{label}</span>
             </Link>
