@@ -288,14 +288,6 @@ export default function AuthGate({ children }: { children: ReactNode }) {
           ))}
         </nav>
         <div className="sidebar-footer">
-          <a className="docs-card" href={`${getApiBaseUrl()}/docs`} target="_blank" rel="noreferrer">
-            <BookOpen size={18} />
-            <div className="docs-copy">
-              <strong>API Docs</strong>
-              <span>Open Swagger</span>
-            </div>
-            <span aria-hidden="true">→</span>
-          </a>
           <div className="profile-card">
             <div className="profile-avatar"><UserRound size={17} /></div>
             <div className="profile-copy">
