@@ -121,7 +121,7 @@
 .settings-page .pairing-result {
   min-width: 0;
   padding: 13px 15px;
-  border: 1px solid rgba(113, 140, 255, 0.3);
+  border: 1px solid rgba(37, 99, 235, 0.3);
   border-radius: 10px;
   background: var(--bg);
 }
@@ -150,9 +150,9 @@
   align-items: flex-start;
   gap: 10px;
   padding: 13px 14px;
-  border: 1px solid rgba(247, 144, 9, 0.2);
+  border: 1px solid rgba(217, 119, 6, 0.2);
   border-radius: 9px;
-  background: rgba(247, 144, 9, 0.1);
+  background: rgba(217, 119, 6, 0.1);
   color: var(--warning);
   font-size: 12px;
   line-height: 1.55;
@@ -262,17 +262,18 @@
 .settings-page .settings-message {
   margin-bottom: 14px;
   padding: 12px 14px;
-  border: 1px solid rgba(22, 130, 93, 0.25);
+  border: 1px solid rgba(22, 163, 74, 0.25);
   border-radius: 10px;
-  background: rgba(22, 130, 93, 0.08);
+  background: rgba(22, 163, 74, 0.08);
   color: var(--success);
   font-weight: 600;
 }
 
-[data-theme="dark"] .settings-page .error {
-  border-color: rgba(249, 112, 102, 0.3);
-  background: rgba(249, 112, 102, 0.1);
-  color: var(--danger);
+[data-theme="dark"] .settings-page .error,
+.dark .settings-page .error {
+  border-color: rgba(220, 38, 38, 0.3);
+  background: rgba(220, 38, 38, 0.18);
+  color: #fca5a5;
 }
 
 @media (max-width: 1000px) {

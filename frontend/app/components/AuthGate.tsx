@@ -266,9 +266,9 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         .topbar-actions{display:flex;align-items:center;gap:10px}
         .api-status{display:inline-flex;align-items:center;gap:7px;padding:7px 11px;border:1px solid var(--line);border-radius:999px;font-size:12px;font-weight:700;color:var(--muted);white-space:nowrap}
         .api-status-dot{width:7px;height:7px;border-radius:50%;background:var(--muted)}
-        .api-status.connected{color:var(--success);border-color:rgba(22,130,93,.25);background:rgba(22,130,93,.06)}
+        .api-status.connected{color:var(--success);border-color:rgba(22,163,74,.25);background:rgba(22,163,74,.06)}
         .api-status.connected .api-status-dot{background:var(--success)}
-        .api-status.disconnected{color:var(--danger);border-color:rgba(180,35,24,.25);background:rgba(180,35,24,.06)}
+        .api-status.disconnected{color:var(--danger);border-color:rgba(220,38,38,.25);background:rgba(220,38,38,.06)}
         .api-status.disconnected .api-status-dot{background:var(--danger)}
       `}</style>
       <aside className="sidebar">
