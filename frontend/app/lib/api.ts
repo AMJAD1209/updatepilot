@@ -1,14 +1,16 @@
-const configuredApiUrl = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
 const localApiUrl = /^(?:https?:\/\/)?(localhost|127(?:\.\d{1,3}){3}|\[::1\])(?::\d+)?(?:\/|$)/i;
 const productionApiUrl = "https://updatepilot-production.up.railway.app";
 
-export const API_BASE_URL = configuredApiUrl && !(process.env.NODE_ENV === "production" && localApiUrl.test(configuredApiUrl))
-  ? configuredApiUrl
-  : productionApiUrl;
+export function getApiBaseUrl() {
+  const configuredApiUrl = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
+  if (typeof window !== "undefined" && window.location.hostname !== "localhost") return productionApiUrl;
+  if (!configuredApiUrl || (process.env.NODE_ENV === "production" && localApiUrl.test(configuredApiUrl))) return productionApiUrl;
+  return configuredApiUrl;
+}
 
 export async function api(path: string, options: RequestInit = {}) {
   const token = typeof window !== "undefined" ? localStorage.getItem("updatepilot_token") : null;
-  const response = await fetch(`${API_BASE_URL}/api/v1${path}`, {
+  const response = await fetch(`${getApiBaseUrl()}/api/v1${path}`, {
     ...options,
     headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options.headers },
   });

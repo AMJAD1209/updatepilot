@@ -16,7 +16,7 @@ import {
   BookOpen,
   UserRound,
 } from "lucide-react";
-import { API_BASE_URL, api } from "../lib/api";
+import { api, getApiBaseUrl } from "../lib/api";
 
 function isTokenValid(token: string | null): boolean {
   if (!token) return false;
@@ -59,7 +59,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     let active = true;
     async function checkApi() {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/v1/health`);
+        const response = await fetch(`${getApiBaseUrl()}/api/v1/health`);
         if (active) setApiConnected(response.ok);
       } catch {
         if (active) setApiConnected(false);
@@ -110,8 +110,8 @@ export default function AuthGate({ children }: { children: ReactNode }) {
       setUserEmail(data.user?.email || email.trim());
       setToken(data.token);
       setPassword("");
-    } catch (error) {
-      setError(error instanceof Error ? error.message : "Authentication failed");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
     } finally {
       setLoading(false);
     }
@@ -174,7 +174,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
             </button>
           </div>
 
-          {error && <div className="error">{error}</div>}
+          {error && <div className="error auth-error" role="alert">{error}</div>}
 
           <form onSubmit={handleSubmit}>
             <div className="field">
@@ -288,7 +288,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
           ))}
         </nav>
         <div className="sidebar-footer">
-          <a className="docs-card" href={`${API_BASE_URL}/docs`} target="_blank" rel="noreferrer">
+          <a className="docs-card" href={`${getApiBaseUrl()}/docs`} target="_blank" rel="noreferrer">
             <BookOpen size={18} />
             <div className="docs-copy">
               <strong>API Docs</strong>
