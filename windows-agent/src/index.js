@@ -1,4 +1,3 @@
-import fs from "node:fs";
 import os from "node:os";
 import { createInterface } from "node:readline/promises";
 import { loadConfig, saveConfig } from "./config.js";
@@ -48,6 +47,7 @@ async function pair() {
   if (!response.ok) throw new Error(body?.error?.message || "Pairing failed");
   config = { deviceId: body.data.deviceId, pairingSecret: body.data.pairingSecret };
   saveConfig(config);
+  console.log(`[UpdatePilot] Paired device ${config.deviceId} (${os.hostname()}).`);
 }
 
 async function promptForPairingCode() {
@@ -62,18 +62,23 @@ async function promptForPairingCode() {
 }
 
 async function runScan(jobId) {
+  console.log(`[UpdatePilot] Starting WinGet scan job ${jobId}.`);
   await request(`/agent/${config.deviceId}/scans/${jobId}`, { method: "POST", body: JSON.stringify({ state: "running" }) });
   try {
     const installed = await getInstalledApplications();
     const applications = (await matchAndDetect(installed)).map(formatScanApplication);
     console.info(`[UpdatePilot] Parsed ${applications.length} applications; submitting scan.`);
     await request(`/agent/${config.deviceId}/scans/${jobId}`, { method: "POST", body: JSON.stringify({ state: "completed", applications }) });
+    console.log(`[UpdatePilot] WinGet scan job ${jobId} completed.`);
   } catch (error) {
+    const message = error instanceof Error ? error.message : "Unknown scan failure";
+    console.error(`[UpdatePilot] WinGet scan job ${jobId} failed: ${message}`);
     await request(`/agent/${config.deviceId}/scans/${jobId}`, { method: "POST", body: JSON.stringify({ state: "failed", errorSummary: error instanceof Error ? error.message : "Unknown scan failure" }) });
   }
 }
 
 async function runUpdate(job) {
+  console.log(`[UpdatePilot] Starting update job ${job.id} for ${job.packageId}.`);
   await request(`/agent/${config.deviceId}/jobs/${job.id}/result`, { method: "POST", body: JSON.stringify({ state: "running" }) });
   try {
     const result = await executeUpdate(job.packageId, job.targetVersion, job.beforeVersion);
@@ -85,6 +90,7 @@ async function runUpdate(job) {
     if (found?.installedVersion) afterVersion = found.installedVersion;
     const verified = afterVersion === job.targetVersion;
     await request(`/agent/${config.deviceId}/jobs/${job.id}/result`, { method: "POST", body: JSON.stringify({ state: "completed", exitCode: result.stdout ? 0 : 0, afterVersion: afterVersion || undefined, verification: verified ? "verified" : "failed", diagnostic: { stdout: String(result.stdout).slice(0, 4000), stderr: String(result.stderr).slice(0, 4000) } }) });
+    console.log(`[UpdatePilot] Update job ${job.id} completed.`);
   } catch (error) {
     const stdout = String(error && typeof error === "object" && "stdout" in error ? error.stdout : "");
     const stderr = String(error && typeof error === "object" && "stderr" in error ? error.stderr : "");
@@ -93,21 +99,29 @@ async function runUpdate(job) {
     console.info(`[WinGet] stdout:\n${stdout}`);
     console.error(`[WinGet] stderr:\n${stderr}`);
     const failureReason = `WinGet update failed${exitCode === undefined ? "" : ` with exit code ${exitCode}`}: ${stderr.trim() || message}`;
+    console.error(`[UpdatePilot] Update job ${job.id} failed: ${failureReason}`);
     await request(`/agent/${config.deviceId}/jobs/${job.id}/result`, { method: "POST", body: JSON.stringify({ state: "failed", exitCode, verification: "failed", errorSummary: failureReason.slice(0, 1000), diagnostic: { stdout: stdout.slice(0, 4000), stderr: stderr.slice(0, 4000) } }) });
   }
 }
 
 async function main() {
+  console.log("=== UpdatePilot Windows Agent ===");
+  console.log("Backend:", backendUrl);
   await pair();
+  let pollCycle = 0;
   while (true) {
+    pollCycle += 1;
+    console.log(`[UpdatePilot] Poll cycle ${pollCycle} started.`);
     try {
       const heartbeat = await request(`/agent/${config.deviceId}/heartbeat`, { method: "POST", body: JSON.stringify({ agentVersion: "0.1.0", hostname: os.hostname() }) });
-      for (const job of heartbeat.pendingJobs || []) {
+      const pendingJobs = heartbeat.pendingJobs || [];
+      console.log(`[UpdatePilot] Poll cycle ${pollCycle}: ${pendingJobs.length} pending job(s).`);
+      for (const job of pendingJobs) {
         if (job.kind === "scan") await runScan(job.id);
         if (job.kind === "update") await runUpdate(job);
       }
     } catch (error) {
-      console.error(`[UpdatePilot] Connection retry: ${error instanceof Error ? error.message : "Unknown error"}`);
+      console.error(`[UpdatePilot] Poll cycle ${pollCycle} failed; retrying: ${error instanceof Error ? error.message : "Unknown error"}`);
     }
     await new Promise((resolve) => setTimeout(resolve, Number(process.env.AGENT_POLL_INTERVAL_MS || 10000)));
   }
