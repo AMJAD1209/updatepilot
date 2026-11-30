@@ -16,6 +16,17 @@ describe("UpdatePilot API", () => {
     expect(response.status).toBe(401);
   });
 
+  it("allows credentialed CORS preflight requests from the frontend", async () => {
+    const response = await request(app)
+      .options("/api/v1/auth/login")
+      .set("Origin", "https://dashboard.updatepilot.example")
+      .set("Access-Control-Request-Method", "POST")
+      .set("Access-Control-Request-Headers", "content-type,authorization");
+    expect(response.status).toBe(204);
+    expect(response.headers["access-control-allow-origin"]).toBe("https://dashboard.updatepilot.example");
+    expect(response.headers["access-control-allow-credentials"]).toBe("true");
+  });
+
   it("returns empty dashboard data for a new user", async () => {
     const response = await request(app).get("/api/v1/dashboard").set("Authorization", `Bearer ${token}`);
     expect(response.status).toBe(200);

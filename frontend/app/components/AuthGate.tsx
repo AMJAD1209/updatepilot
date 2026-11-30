@@ -110,8 +110,8 @@ export default function AuthGate({ children }: { children: ReactNode }) {
       setUserEmail(data.user?.email || email.trim());
       setToken(data.token);
       setPassword("");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Authentication failed");
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Authentication failed");
     } finally {
       setLoading(false);
     }

@@ -1,4 +1,10 @@
-export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
+const configuredApiUrl = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
+const localApiUrl = /^(?:https?:\/\/)?(localhost|127(?:\.\d{1,3}){3}|\[::1\])(?::\d+)?(?:\/|$)/i;
+const productionApiUrl = "https://updatepilot-production.up.railway.app";
+
+export const API_BASE_URL = configuredApiUrl && !(process.env.NODE_ENV === "production" && localApiUrl.test(configuredApiUrl))
+  ? configuredApiUrl
+  : productionApiUrl;
 
 export async function api(path: string, options: RequestInit = {}) {
   const token = typeof window !== "undefined" ? localStorage.getItem("updatepilot_token") : null;

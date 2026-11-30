@@ -18,7 +18,9 @@ const port = Number(process.env.PORT || 4000);
 const startedAt = Date.now();
 
 app.use(helmet({ crossOriginResourcePolicy: false }));
-app.use(cors({ origin: process.env.CORS_ORIGIN || process.env.FRONTEND_URL || process.env.FRONTEND_ORIGIN || "http://localhost:3000", credentials: true }));
+const corsOptions = { origin: true, credentials: true };
+app.options(/.*/, cors(corsOptions));
+app.use(cors(corsOptions));
 app.use(express.json({ limit: "1mb" }));
 
 type AuthRequest = Request & { userId?: string };
